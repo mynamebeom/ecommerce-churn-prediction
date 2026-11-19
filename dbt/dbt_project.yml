@@ -1,0 +1,29 @@
+name: 'olist_churn_pipeline'
+version: '1.0.0'
+config-version: 2
+
+# ~/.dbt/profiles.yml에 선언된 profile 이름과 일치해야 함
+profile: 'olist_churn_pipeline'
+
+# 모델 및 리소스 디렉터리 경로
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# 모델별 기본 적재(Materialization) 전략 구성
+models:
+  olist_churn_pipeline:
+    # staging(실버 레이어): 빠른 변환과 실시간 쿼리를 위해 기본 view로 생성
+    staging:
+      +materialized: view
+    
+    # marts(골드 레이어/피처 마트): 대규모 집계 연산 비용 절감 및 ML 서빙 속도를 위해 물리적 table로 생성
+    marts:
+      +materialized: table

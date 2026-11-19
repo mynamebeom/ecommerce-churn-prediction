@@ -1,0 +1,20 @@
+# DB 접속 설정
+db:
+  user: "hobeom"
+  password: "zhdkffk3#"
+  host: "localhost"
+  port: 5432
+  name: "ecommerce_db"
+  query: "SELECT * FROM repurchase_180d"
+
+# 데이터 Split 설정
+split:
+  test_size: 0.3
+  val_size: 0.5
+  random_state: 42
+
+# 피처 설정
+features:
+  target_col: "repurchase_180d"
+  drop_cols: ["customer_unique_id", "first_order_id", "first_purchase_at","first_delivered_at","prediction_at","repurchase_180d"]
+  categorical_cols: ["customer_state"]

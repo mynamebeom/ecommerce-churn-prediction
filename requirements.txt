@@ -1,0 +1,12 @@
+pandas
+numpy
+scikit-learn
+lightgbm
+optuna
+joblib
+psycopg2-binary
+sqlalchemy
+shap
+matplotlib
+pyyaml
+dbt-postgres

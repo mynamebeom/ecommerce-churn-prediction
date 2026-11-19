@@ -1,0 +1,14 @@
+services:
+  ecommerce_db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: hobeom
+      POSTGRES_PASSWORD: zhdkffk3#
+      POSTGRES_DB: ecommerce_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+ 
+volumes:
+  pg_data:
