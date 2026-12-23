@@ -1,11 +1,10 @@
 # DB 접속 설정
 db:
   user: "hobeom"
-  password: "zhdkffk3#"
   host: "localhost"
   port: 5432
   name: "ecommerce_db"
-  query: "SELECT * FROM repurchase_180d"
+  query: "SELECT * FROM public.repurchase_180d ORDER BY prediction_at, customer_unique_id"
 
 # 데이터 Split 설정
 split:

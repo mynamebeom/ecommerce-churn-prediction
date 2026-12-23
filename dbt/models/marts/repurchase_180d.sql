@@ -63,17 +63,17 @@ observable_customers AS(
         e.prediction_at + INTERVAL '180 days' <= d.dataset_end
 ),
 
-/* future_orders AS(
-    SELECT 
-        o.customer_unique_id,
-        f.order_id,
-        f.purchase_at
+reviews_at_prediction AS (
+    SELECT DISTINCT ON (o.order_id)
+        o.order_id,
+        r.review_score,
+        r.review_answer_timestamp::timestamp AS review_at
     FROM observable_customers o
-    JOIN ordered_orders f   
-        ON o.customer_unique_id=f.customer_unique_id
-    WHERE 
-        f.purchase_at > o.prediction_at 
-), */ 
+    JOIN {{ source('raw_olist', 'olist_order_reviews_dataset') }} r
+        ON o.order_id = r.order_id
+        AND r.review_answer_timestamp::timestamp <= o.prediction_at
+    ORDER BY o.order_id, review_at DESC, r.review_id, r.review_score
+),
 
 labels AS(
     SELECT 
@@ -138,23 +138,9 @@ final_features AS (
         -- =====================================================
         -- 6. prediction_at 시점에 이용 가능한 리뷰만 사용
         -- =====================================================
-        CASE
-            WHEN l.review_at <= l.prediction_at
-            THEN l.review_score
-            ELSE NULL
-        END AS review_score_at_prediction,
-
-        CASE
-            WHEN l.review_at <= l.prediction_at
-            THEN l.is_negative_review
-            ELSE 0
-        END AS is_negative_review_at_prediction,
-
-        CASE
-            WHEN l.review_at <= l.prediction_at
-            THEN 1
-            ELSE 0
-        END AS has_review_at_prediction,
+        r.review_score AS review_score_at_prediction,
+        CASE WHEN r.review_score <= 2 THEN 1 ELSE 0 END AS is_negative_review_at_prediction,
+        CASE WHEN r.order_id IS NOT NULL THEN 1 ELSE 0 END AS has_review_at_prediction,
 
         -- =====================================================
         -- 7. Target
@@ -162,7 +148,8 @@ final_features AS (
         l.repurchase_180d
 
     FROM labels l
+    LEFT JOIN reviews_at_prediction r ON l.order_id = r.order_id
 )
 
 SELECT *
-FROM final_features 
+FROM final_features

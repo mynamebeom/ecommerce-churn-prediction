@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import joblib
 import pandas as pd
 import shap
@@ -7,7 +9,7 @@ from sklearn.model_selection import train_test_split
 def run_explain(data_path="data/processed/X_test.parquet", 
                 target_path="data/processed/y_test.parquet",
                 model_path="models/best_lgb_model.pkl", 
-                report_dir="config"):
+                report_dir="reports"):
     
     # 1. 파일에서 바로 로드 (DB 조회 X, 전처리 연산 X)
     model = joblib.load(model_path)
@@ -23,7 +25,8 @@ def run_explain(data_path="data/processed/X_test.parquet",
     explainer = shap.TreeExplainer(model)
     shap_values = explainer(X_sample)
 
-    # 4. 시각화 저장
+    Path(report_dir).mkdir(parents=True, exist_ok=True)
+
     plt.figure(figsize=(10, 6))
     shap.summary_plot(shap_values, X_sample, show=False)
     plt.tight_layout()
@@ -36,7 +39,7 @@ def run_explain(data_path="data/processed/X_test.parquet",
     plt.savefig(f"{report_dir}/shap_waterfall_sample0.png", dpi=300)
     plt.close()
     
-    print("✅ E, T 과정 없이 저장된 테스트 데이터로 SHAP 분석 완료!")
+    print("SHAP 분석 완료")
 
 if __name__ == "__main__":
     run_explain()

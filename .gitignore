@@ -11,7 +11,7 @@ venv/
 .DS_Store
 
 # Data & Logs
-data/
+/data/
 logs/
 *.log
 
@@ -22,4 +22,3 @@ dbt/logs/
 
 # Personal notes & drafts
 for_record/
-README2.md

@@ -1,23 +1,22 @@
+from hashlib import sha256
 import json
-import optuna
-import lightgbm as lgb
-import yaml
-import joblib
-from sklearn.metrics import average_precision_score,f1_score, recall_score, precision_score, precision_recall_curve
-import numpy as np
-import matplotlib.pyplot as plt
+from pathlib import Path
 
-# AP 를 early stopping의 기준으로 두기 위한 함수 
-def ap_metric(y_true, y_pred):
-    ap = average_precision_score(y_true, y_pred)
-    return "average_precision", ap, True
+import joblib
+import lightgbm as lgb
+import matplotlib.pyplot as plt
+import numpy as np
+import optuna
+import pandas as pd
+from sklearn.metrics import average_precision_score, f1_score, recall_score, precision_score, precision_recall_curve, roc_auc_score
+
+from src.db_config import get_database_url
+from src.train import FIXED_MODEL_PARAMS, ap_metric
+
 
 def _get_db_url(config_path: str = "config/config.yaml") -> str:
     """PostgreSQL Optuna Storage URL 생성"""
-    with open(config_path, "r", encoding="utf-8") as f:
-        cfg = yaml.safe_load(f)["db"]
-    password = cfg["password"].replace("#", "%23")
-    return f"postgresql://{cfg['user']}:{password}@{cfg['host']}:{cfg['port']}/{cfg['name']}"
+    return get_database_url(config_path).render_as_string(hide_password=False)
 
 
 # =========================================================================
@@ -39,31 +38,37 @@ def tune_hyperparameters(
 
     def objective(trial):
         params = {
-            "n_estimators": 1000,
             "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.15,log=True),
             "max_depth": trial.suggest_int("max_depth", 4, 10),
             "num_leaves": trial.suggest_int("num_leaves", 15, 1023),
             "subsample": trial.suggest_float("subsample", 0.6, 1.0),
             "colsample_bytree": trial.suggest_float("colsample_bytree", 0.4, 1.0),
             "scale_pos_weight": trial.suggest_float("scale_pos_weight", 1.0, neg_pos_ratio, log=True),
-            "random_state": 42,
-            "verbose": -1,
-            "metric":"None"
         }
 
-        model = lgb.LGBMClassifier(**params)
+        model = lgb.LGBMClassifier(**FIXED_MODEL_PARAMS, **params)
         model.fit(
             X_train, y_train,
-            eval_X=(X_val),
-            eval_y=(y_val),
+            eval_set=[(X_val, y_val)],
             eval_metric=ap_metric,
             callbacks=[lgb.early_stopping(stopping_rounds=50, verbose=False)]
         )
         preds = model.predict_proba(X_val)[:, 1]
         return average_precision_score(y_val, preds)
 
+    # Changing the search space or objective requires a new protocol version.
+    signature = sha256(b"repurchase_180d_ap_v2")
+    signature.update(lgb.__version__.encode())
+    signature.update(json.dumps(FIXED_MODEL_PARAMS, sort_keys=True).encode())
+    for dataset in (X_train, y_train, X_val, y_val):
+        signature.update(str(dataset.shape).encode())
+        signature.update(pd.util.hash_pandas_object(dataset, index=True).to_numpy().tobytes())
+    for frame in (X_train, X_val):
+        signature.update(frame.columns.to_series().to_json().encode())
+        signature.update(frame.dtypes.astype(str).to_json().encode())
+
     study = optuna.create_study(
-        study_name="repurchase_180d_lgbm_params_tuning",
+        study_name=f"repurchase_180d_lgbm_{signature.hexdigest()}",
         storage=db_url,
         load_if_exists=True,
         direction="maximize"
@@ -90,38 +95,43 @@ def tune_threshold(
     model = joblib.load(model_path)
     val_probs = model.predict_proba(X_val)[:, 1]
 
-    thresholds = np.arange(0.01, 1.00, 0.01)
-
-    best_result=None
+    thresholds = np.arange(0.001,0.4,0.001)
+    precision_scores = []
+    recall_scores = []
+    f1_scores = []
+    best_result = None
+    roc_auc = roc_auc_score(y_val, val_probs)
 
     for threshold in thresholds:
         preds = (val_probs >= threshold).astype(int)
 
-        precision = precision_score(
-            y_val, preds, zero_division=0
-        )
+        precision = precision_score(y_val, preds, zero_division=0)
+        recall = recall_score(y_val, preds, zero_division=0)
+        f1 = f1_score(y_val, preds, zero_division=0)
+        precision_scores.append(precision)
+        recall_scores.append(recall)
+        f1_scores.append(f1)
 
-        recall = recall_score(
-            y_val, preds, zero_division=0
-        )
-
-        f1 = f1_score(
-            y_val, preds, zero_division=0
-        )
-
-        if best_result is None or f1>best_result["f1"]:
+        if recall >= 0.2 and (best_result is None or f1 > best_result["f1"]):
             best_result = {
                 "threshold" : float(threshold),
                 "f1" : float(f1),
                 "precision" : float(precision),
                 "recall" : float(recall),
+                "roc_auc" : float(roc_auc)
             }
 
+    if best_result is None:
+        raise ValueError("검증 재현율 20%를 충족하는 임곗값이 없습니다.")
+
     print(
-        f"🏆 Best threshold: {best_result['threshold']:.2f}"
+        f"🏆 Best threshold: {best_result['threshold']:.3f}"
     )
     print(
         f"Precision: {best_result['precision']:.4f}"
+    )
+    print(
+        f"ROC-AUC: {best_result['roc_auc']:.4f}"
     )
     print(
         f"Recall: {best_result['recall']:.4f}"
@@ -135,18 +145,69 @@ def tune_threshold(
 
     print(f"✅ Threshold 저장 완료: {output_path}")
 
-    precision,recall,thresholds=precision_recall_curve(
-        y_val,
-        val_probs
+    precision, recall, _ = precision_recall_curve(y_val, val_probs)
+
+    report_dir = Path("reports")
+    report_dir.mkdir(exist_ok=True)
+
+    figure, axes = plt.subplots(figsize=(8, 6))
+    axes.plot(recall, precision, label="Precision-Recall curve")
+    axes.axhline(
+        y=float(np.mean(y_val)),
+        color="gray",
+        linestyle="--",
+        label="Positive rate baseline",
     )
+    axes.scatter(
+        best_result["recall"],
+        best_result["precision"],
+        color="red",
+        zorder=3,
+        label=f"Best F1 with recall >= 20% ({best_result['threshold']:.3f})",
+    )
+    axes.set(
+        xlabel="Recall",
+        ylabel="Precision",
+        title="Validation Precision-Recall Curve",
+        xlim=(0, 1),
+        ylim=(0, 1),
+    )
+    axes.grid(alpha=0.25)
+    axes.legend()
+    figure.savefig(
+        report_dir / "validation_pr_curve.png",
+        dpi=150,
+        bbox_inches="tight",
+    )
+    plt.close(figure)
 
-    plt.plot(recall,precision)
-    plt.xlabel("Recall")
-    plt.ylabel("Precision")
-    plt.title("Validation Precision-Recall Curve")
-    plt.show()
+    figure, axes = plt.subplots(figsize=(9, 6))
+    axes.plot(thresholds, precision_scores, label="Precision")
+    axes.plot(thresholds, recall_scores, label="Recall")
+    axes.plot(thresholds, f1_scores, label="F1-score")
+    axes.axvline(
+        best_result["threshold"],
+        color="gray",
+        linestyle="--",
+        label=f"Best F1 with recall >= 20% ({best_result['threshold']:.3f})",
+    )
+    axes.set(
+        xlabel="Threshold",
+        ylabel="Score",
+        title="Validation Metrics by Threshold",
+        xlim=(0, 1),
+        ylim=(0, 1),
+    )
+    axes.grid(alpha=0.25)
+    axes.legend()
+    figure.savefig(
+        report_dir / "threshold_metrics.png",
+        dpi=150,
+        bbox_inches="tight",
+    )
+    plt.close(figure)
 
-    for t in [0.2, 0.3, 0.4, 0.5, 0.56]:
+    for t in [0.01,0.1,0.2, 0.3, 0.4, 0.5]:
         preds = (val_probs >= t).astype(int)
 
         p = precision_score(y_val, preds, zero_division=0)
@@ -157,6 +218,3 @@ def tune_threshold(
             f"precision={p:.4f}, "
             f"recall={r:.4f}"
         )
-    
-
-#optuna-dashboard postgresql://hobeom:zhdkffk3%23@localhost:5432/ecommerce_db

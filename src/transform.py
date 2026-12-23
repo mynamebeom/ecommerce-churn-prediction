@@ -9,7 +9,7 @@ def preprocess_and_split(df: pd.DataFrame, config_path: str = "config/config.yam
     cfg = load_config(config_path)
     
     print("🧹 전처리 및 피처 엔지니어링을 진행합니다...")
-    df = df.sort_values("prediction_at").reset_index(drop=True)
+    df = df.sort_values("prediction_at", kind="stable").reset_index(drop=True)
     # prediction_at으로 인덱스 초기화 (시간 순 정렬)
     # 1. 독립변수(X), 종속변수(y) 분리
     y = df[cfg['features']['target_col']]

@@ -1,18 +1,24 @@
 import numpy as np
-from sklearn.metrics import recall_score, precision_score
+
 
 def get_metrics_at_k(y_true, y_prob, k_percent=20):
-    cutoff = np.percentile(y_prob, 100 - k_percent)
-    y_pred = (y_prob >= cutoff).astype(int)
+    """Select the top budgeted share, breaking score ties by input order."""
+    labels = np.asarray(y_true)
+    scores = np.asarray(y_prob, dtype=float)
+    if labels.ndim != 1 or labels.shape != scores.shape or not labels.size:
+        raise ValueError("Labels and scores must be non-empty 1D arrays of equal length")
+    if not 0 < k_percent <= 100:
+        raise ValueError("k_percent must be in (0, 100]")
 
-    recall_at_k = recall_score(y_true, y_pred, zero_division=0)
-    precision_at_k = precision_score(y_true, y_pred, zero_division=0)
-    lift_at_k = precision_at_k / np.mean(y_true)
-
+    target_count = int(np.ceil(labels.size * k_percent / 100))
+    selected = np.argsort(-scores, kind="stable")[:target_count]
+    positives = np.count_nonzero(labels == 1)
+    tp_count = int(np.count_nonzero(labels[selected] == 1))
+    precision = tp_count / target_count
     return {
-        "target_count": int(y_pred.sum()),
-        "tp_count": int(((y_true == 1) & (y_pred == 1)).sum()),
-        "recall_at_k": recall_at_k,
-        "precision_at_k": precision_at_k,
-        "lift_at_k": lift_at_k,
+        "target_count": target_count,
+        "tp_count": tp_count,
+        "precision_at_k": precision,
+        "recall_at_k": tp_count / positives if positives else 0.0,
+        "lift_at_k": precision / (positives / labels.size) if positives else float("nan"),
     }

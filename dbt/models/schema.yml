@@ -1,0 +1,23 @@
+version: 2
+
+models:
+  - name: stg_olist_silver
+    columns:
+      - name: order_id
+        data_tests:
+          - not_null
+          - unique
+
+  - name: repurchase_180d
+    columns:
+      - name: customer_unique_id
+        data_tests:
+          - not_null
+          - unique
+      - name: repurchase_180d
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+                quote: false

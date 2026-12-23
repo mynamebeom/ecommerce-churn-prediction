@@ -63,21 +63,6 @@ payments_agg AS (
     FROM {{ source('raw_olist', 'olist_order_payments_dataset') }}
     WHERE payment_value > 0
     GROUP BY order_id
-),
-
-reviews_agg AS (
-    -- 5. 리뷰 타임스탬프 기록 
-    SELECT
-        order_id,
-        review_score,
-        review_answer_timestamp::timestamp AS review_at,
-
-        CASE WHEN review_score <= 2 THEN 1 ELSE 0 END AS is_negative_review,
-        ROW_NUMBER() OVER (
-            PARTITION BY order_id 
-            ORDER BY review_answer_timestamp::timestamp DESC NULLS LAST
-        ) AS rn
-    FROM {{ source('raw_olist', 'olist_order_reviews_dataset') }}
 )
 
 -- 6. 주문 단위(1 Row = 1 Order)로 결합된 최종 실버 뷰
@@ -97,12 +82,8 @@ SELECT
     COALESCE(p.total_payment_value, 0) AS total_payment_value,
     COALESCE(p.max_installments, 1) AS max_installments,
     COALESCE(p.is_credit_card, 0) AS is_credit_card,
-    COALESCE(p.is_boleto, 0) AS is_boleto,
-    r.review_score,
-    r.review_at,
-    COALESCE(r.is_negative_review, 0) AS is_negative_review
+    COALESCE(p.is_boleto, 0) AS is_boleto
 FROM orders o
 JOIN customers c ON o.customer_id = c.customer_id
 LEFT JOIN items_agg i ON o.order_id = i.order_id
 LEFT JOIN payments_agg p ON o.order_id = p.order_id
-LEFT JOIN reviews_agg r ON o.order_id = r.order_id AND r.rn = 1

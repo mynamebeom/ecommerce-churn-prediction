@@ -2,11 +2,11 @@ services:
   ecommerce_db:
     image: postgres:15
     environment:
-      POSTGRES_USER: hobeom
-      POSTGRES_PASSWORD: zhdkffk3#
-      POSTGRES_DB: ecommerce_db
+      POSTGRES_USER: ${DB_USER:-hobeom}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: ${DB_NAME:-ecommerce_db}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
  

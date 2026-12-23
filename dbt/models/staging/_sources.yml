@@ -3,7 +3,7 @@ version: 2
 sources:
   - name: raw_olist
     description: "PostgreSQL에 적재된 Olist E-commerce 원천 Bronze 테이블"
-    database: ecommerce_db
+    database: "{{ target.database }}"
     schema: public
     tables:
       - name: olist_orders_dataset

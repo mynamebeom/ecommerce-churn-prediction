@@ -3,12 +3,21 @@ import joblib
 import lightgbm as lgb
 from sklearn.metrics import average_precision_score
 
+FIXED_MODEL_PARAMS = {
+    "n_estimators": 1000,
+    "random_state": 42,
+    "metric": "None",
+    "subsample_freq": 1,
+    "verbosity": -1,
+}
+
+
 def ap_metric(y_true, y_pred):
     ap = average_precision_score(y_true, y_pred)
     return "average_precision", ap, True
 
 def train_and_save_model(X_train, y_train, X_val, y_val, 
-                         params_path: str = "config/best_params.json", 
+                         params_path: str = "config/best_params.json",
                          model_path: str = "models/best_lgb_model.pkl"):
     """저장된 최적 파라미터로 최종 모델을 재학습하고 .pkl 파일로 저장합니다."""
     print("🤖 Best Params 기반으로 최종 모델을 학습합니다...")
@@ -18,24 +27,13 @@ def train_and_save_model(X_train, y_train, X_val, y_val,
 
         
     best_model = lgb.LGBMClassifier(
-        n_estimators=1000,
-        random_state=42,
-        metric="None",
+        **FIXED_MODEL_PARAMS,
         **best_params
     )
 
-    # 클래스 불균형 보정 효과 비교 위한 코드 
-    # best_model = lgb.LGBMClassifier(
-    # n_estimators=2000,
-    # random_state=42,
-    # scale_pos_weight=scale_pos_weight,
-    # **best_params
-    # )
-    
     best_model.fit(
         X_train, y_train,
-        eval_X=(X_val),
-        eval_y=(y_val),
+        eval_set=[(X_val, y_val)],
         eval_metric=ap_metric,
         callbacks=[lgb.early_stopping(50, verbose=False)]
     )

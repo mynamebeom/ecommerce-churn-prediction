@@ -1,8 +1,8 @@
 {
-    "learning_rate": 0.05271070929732809,
-    "max_depth": 9,
-    "num_leaves": 411,
-    "subsample": 0.7642006595885728,
-    "colsample_bytree": 0.5111078542107831,
-    "scale_pos_weight": 25.611995497835245
+    "learning_rate": 0.021442630810410254,
+    "max_depth": 10,
+    "num_leaves": 518,
+    "subsample": 0.8542290776043282,
+    "colsample_bytree": 0.5308422434029866,
+    "scale_pos_weight": 1.642777669451224
 }

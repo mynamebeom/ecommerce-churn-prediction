@@ -1,9 +1,9 @@
-name: 'olist_churn_pipeline'
+name: 'repurchase_180d'
 version: '1.0.0'
 config-version: 2
 
-# ~/.dbt/profiles.yml에 선언된 profile 이름과 일치해야 함
-profile: 'olist_churn_pipeline'
+# dbt/profiles.yml에 선언된 profile 이름
+profile: 'repurchase_180d'
 
 # 모델 및 리소스 디렉터리 경로
 model-paths: ["models"]
@@ -19,7 +19,7 @@ clean-targets:
 
 # 모델별 기본 적재(Materialization) 전략 구성
 models:
-  olist_churn_pipeline:
+  repurchase_180d:
     # staging(실버 레이어): 빠른 변환과 실시간 쿼리를 위해 기본 view로 생성
     staging:
       +materialized: view
